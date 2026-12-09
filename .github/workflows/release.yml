@@ -17,10 +17,10 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
       - name: Check scripts
@@ -48,7 +48,7 @@ jobs:
           vsix="walkthrough-$(node -p "require('./package.json').version").vsix"
           npx -y "@vscode/vsce@$VSCE_VERSION" package -o "$vsix"
           unzip -l "$vsix" | grep -q 'extension/media/mermaid.min.js'
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: vsix
           path: vscode-extension/*.vsix
@@ -60,7 +60,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v5
         with:
           name: vsix
       - name: Release
