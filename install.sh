@@ -11,6 +11,9 @@
 #   --plugin-only      only the Claude Code plugin (e.g. on that server)
 set -eu
 
+# everything runs from main(), called on the last line: piped through `curl | sh`, the
+# shell reads the whole script first, so no command can swallow the rest of it from stdin
+main() {
 REPO="MathiasDierickx/agent-walkthrough"
 MARKET="agent-walkthrough"
 PLUGIN="walkthrough@$MARKET"
@@ -84,12 +87,12 @@ if [ "$want_plugin" = 1 ]; then
   if ! command -v claude >/dev/null 2>&1; then
     bad "Claude Code ('claude') not found: https://docs.claude.com/en/docs/claude-code/setup, then run this again"
   else
-    if claude plugin marketplace list 2>/dev/null | grep -q "$MARKET"; then
-      claude plugin marketplace update "$MARKET" >/dev/null 2>&1 || true
+    if claude plugin marketplace list </dev/null 2>/dev/null | grep -q "$MARKET"; then
+      claude plugin marketplace update "$MARKET" </dev/null >/dev/null 2>&1 || true
     else
-      claude plugin marketplace add "$REPO" >/dev/null 2>&1 || bad "could not add the marketplace $REPO"
+      claude plugin marketplace add "$REPO" </dev/null >/dev/null 2>&1 || bad "could not add the marketplace $REPO"
     fi
-    if claude plugin install "$PLUGIN" >/dev/null 2>&1 || claude plugin update "$PLUGIN" >/dev/null 2>&1; then
+    if claude plugin install "$PLUGIN" </dev/null >/dev/null 2>&1 || claude plugin update "$PLUGIN" </dev/null >/dev/null 2>&1; then
       ok "plugin $PLUGIN installed (skills walkthrough and human-review)"
       note "updates: turn on auto-update in /plugin → Marketplaces → $MARKET"
     else
@@ -102,7 +105,7 @@ if [ "$want_plugin" = 1 ] && command -v zsh >/dev/null 2>&1; then
   wt="$(ls -d "$HOME"/.claude/plugins/cache/$MARKET/walkthrough/*/skills/walkthrough/wt 2>/dev/null | sort -V | tail -1)"
   if [ -n "$wt" ]; then
     echo "Check (wt doctor)"
-    "$wt" doctor 2>&1 | sed 's/^/  /' || problems=$((problems + 1))
+    "$wt" doctor </dev/null 2>&1 | sed 's/^/  /' || problems=$((problems + 1))
   fi
 fi
 
@@ -114,3 +117,6 @@ else
   echo "$problems problem(s) above; fix them and run the installer again."
   exit 1
 fi
+}
+
+main "$@"
