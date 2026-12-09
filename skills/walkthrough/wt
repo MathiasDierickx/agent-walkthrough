@@ -1,0 +1,263 @@
+#!/bin/zsh
+# Walkthrough helper: drives VS Code for an agent. VS Code runs on this machine, or
+# on another one (vscode_host) that opens this machine's files over Remote-SSH.
+# Settings: ~/.config/walkthrough/config.json (see config.py, or `wt doctor`).
+#
+#   wt doctor                          show the settings and check that VS Code can be reached
+#   wt install                         package + install the extension from this checkout
+#   wt dir <name>                      print (and create) <tours_dir>/<name>
+#   wt window [--color <hex>] <name> <folder>…   open/focus a named, coloured multi-root window
+#   wt base <repo> <ref> <out> <file>… write the <ref> version of each file to <out>/base/<file>
+#   wt worktree <slug> <repo> <path> [git worktree add args…]   add a worktree for a tour; wt clean removes it with the tour
+#   wt tour <tour.json>                start a tour in its window ("window": name, or "root" folder)
+#   wt open <slug|tour.json>           reopen a tour (window closed?): its window, at its current/last step
+#   wt ls                              the tours: slug, status, steps, last update (newest first)
+#   wt show <spec.json>                show one layout, no story
+#   wt refresh                         reload the Walkthroughs bar (it also watches the folder)
+#   wt live <slug>                     this agent session is watched: its plans (ExitPlanMode hook) go to this tour
+#   wt plan <slug> <plan.md|-> [--root DIR]   write/revise the "0 · Plan" act of a tour from a markdown plan
+#   wt step <slug> [step.json|-] [--at N]      upsert one step (same "id" → replaced), make it current
+#   wt set <slug> key=value…           top-level fields: status=ready current=4 …
+#   wt go <slug> <step index|id>       take the user to that step now (also on a finished tour)
+#   wt wait-notes <slug> [--hours H]   block until the user writes a note/comment, print what is new (background)
+#   wt clean [--yes] [--days N]        remove idle tours (+ their worktrees), keep notes in .archive
+#   wt clean-job install|uninstall     run `wt clean --yes` every Monday 09:00 (launchd on macOS; prints a cron line elsewhere)
+set -euo pipefail
+HERE="${0:A:h}"
+eval "$(python3 - "$HERE" <<'PY'
+import shlex, sys
+sys.path.insert(0, sys.argv[1]); import config as c
+for k, v in [*c.CFG.items(), ("ext_id", c.EXTENSION_ID)]:
+    print(f"CFG_{k.upper()}={shlex.quote(v)}")
+PY
+)"
+TOURS="$CFG_TOURS_DIR" WS_DIR="$CFG_WORKSPACES_DIR" AUTHORITY="$CFG_REMOTE_AUTHORITY" HOST="$CFG_VSCODE_HOST"
+EXT_URL="vscode://$CFG_EXT_ID"
+MAC_CODE="/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code"
+
+# POSIX single quotes for every argument: safe for sh, bash, zsh and dash on the other side
+shq() { python3 -c 'import shlex, sys; print(" ".join(map(shlex.quote, sys.argv[1:])))' "$@"; }
+
+# run the VS Code CLI where VS Code runs (here, or on $HOST over ssh); its status is kept
+code_cli() {
+  local out rc=0
+  if [[ -n "$HOST" ]]; then
+    local resolve='c="$1"; shift; command -v "$c" >/dev/null 2>&1 || c="'"$MAC_CODE"'"; exec "$c" "$@"'
+    out="$(ssh -o ConnectTimeout=5 -- "$HOST" "sh -c $(shq "$resolve") _ $(shq "$CFG_CODE_CLI" "$@")" 2>&1)" || rc=$?
+  else
+    out="$("$CFG_CODE_CLI" "$@" 2>&1)" || rc=$?
+  fi
+  [[ -n "$out" ]] && print -r -- "$out" | grep -vi deprecat
+  if (( rc )); then echo "VS Code CLI failed (exit $rc)${HOST:+ on $HOST}" >&2; fi
+  return $rc
+}
+
+urlencode() { python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1],safe=""))' "$1"; }
+
+focus_window() {  # open or focus the VS Code window for a folder
+  local root="$1"
+  if [[ -n "$AUTHORITY" ]]; then code_cli --remote "$AUTHORITY" "$root"
+  else code_cli "$root"; fi
+}
+
+check_slug() {  # one plain folder name under tours_dir
+  [[ "$1" =~ '^[a-z0-9][a-z0-9._-]{0,79}$' && "$1" != *..* ]] || { echo "invalid slug '$1': use lowercase letters, digits, '.', '_' and '-'" >&2; exit 1; }
+  print -r -- "$1"
+}
+
+slug() { print -r -- "${1:l}" | tr -cs 'a-z0-9' '-' | sed 's/^-//;s/-$//'; }
+
+folder_label() {  # "<repo> · <worktree>" for a git worktree, else the folder name
+  local f="$1" common repo
+  common="$(git -C "$f" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || { print -r -- "${f:t}"; return; }
+  repo="${common:h:t}"
+  [[ "$repo" == "${f:t}" ]] && print -r -- "$repo" || print -r -- "$repo · ${f:t}"
+}
+
+window_file() {  # [--color <hex>] <name> <folder>… → writes the .code-workspace, prints its path
+  local color=""
+  [[ "${1:-}" == --color ]] && { color="$2"; shift 2; }
+  local name="$1"; shift
+  # tip: make workspaces_dir a folder VS Code trusts, then windows open without the trust prompt
+  local d="$WS_DIR"; mkdir -p "$d"
+  case "${color:l}" in   # names → hex
+    purple|violet) color='#7c3aed' ;;  green) color='#15803d' ;;
+    orange) color='#c2410c' ;;         red) color='#be123c' ;;
+    blue) color='#1d4ed8' ;;           teal) color='#0f766e' ;;
+    pink|magenta) color='#a21caf' ;;   cyan) color='#0e7490' ;;
+    yellow|amber) color='#a16207' ;;   gray|grey) color='#475569' ;;
+  esac
+  local folders=() f
+  for f in "$@"; do folders+=("${f:A}" "$(folder_label "${f:A}")"); done
+  WT_TOURS_DIR="$TOURS" python3 - "$d/${WT_WS_NAME:-$(slug "$name")}.code-workspace" "$name" "$color" "${folders[@]}" <<'PY'
+import json, os, sys
+out, name, color, *flat = sys.argv[1:]
+if not color:   # stable colour per name; the extension picks it the same way
+    palette = ['#7c3aed', '#0f766e', '#b45309', '#be123c', '#1d4ed8', '#4d7c0f', '#a21caf', '#0e7490']
+    color = palette[sum(name.encode()) % len(palette)]
+extra = {"walkthrough.toursDir": os.environ["WT_TOURS_DIR"], "walkthrough.workspacesDir": os.path.dirname(os.path.abspath(out))}
+if os.environ.get("WT_AUTOSTART"): extra["walkthrough.autostart"] = os.environ["WT_AUTOSTART"]
+json.dump({
+  "folders": [{"path": p, "name": n} for p, n in zip(flat[::2], flat[1::2])],
+  "settings": {
+    "window.title": f"{name} · ${{activeEditorShort}}${{separator}}${{dirty}}",
+    "workbench.secondarySideBar.defaultVisibility": "hidden",   # no chat sidebar on open
+    **extra,
+    "workbench.colorCustomizations": {
+      "titleBar.activeBackground": color, "titleBar.activeForeground": "#ffffff",
+      "titleBar.inactiveBackground": color + "99", "titleBar.inactiveForeground": "#ffffffcc",
+      "statusBar.background": color, "statusBar.foreground": "#ffffff",
+    },
+  },
+}, open(out, "w"), indent=2, ensure_ascii=False)
+print(out)
+PY
+}
+
+open_window() {  # [--color <hex>] <name> <folder>…
+  local ws; ws="$(window_file "$@")"
+  if [[ -n "$AUTHORITY" ]]; then
+    code_cli --file-uri "vscode-remote://$AUTHORITY$ws"
+  else
+    code_cli "$ws"
+  fi
+  echo "window → $ws"
+}
+
+open_url() {  # <path> <tour|show>
+  local file="${1:A}" kind="$2"
+  python3 -m json.tool "$file" >/dev/null || { echo "invalid JSON: $file" >&2; exit 1; }
+  # window: "name"; folders: [...] (default [root]) → one named multi-root window
+  local -a w
+  w=("${(@f)$(python3 -c '
+import json,sys; t=json.load(open(sys.argv[1]))
+fs=t.get("folders") or ([t["root"]] if t.get("root") else [])
+print(t.get("window","")); print(t.get("color","")); print("\n".join(fs))' "$file")}")
+  local win="${w[1]}" color="${w[2]}"; local -a folders=("${(@)w[3,-1]}")
+  if [[ -n "$win" && ${#folders} -gt 0 ]]; then
+    local -x WT_WS_NAME="${file:h:t}" WT_AUTOSTART="$file"
+    if [[ -n "$color" ]]; then open_window --color "$color" "$win" "${folders[@]}" >/dev/null
+    else open_window "$win" "${folders[@]}" >/dev/null; fi
+    sleep 2
+  elif [[ ${#folders} -gt 0 ]]; then focus_window "${folders[1]}"; sleep 2; fi
+  code_cli --open-url "$EXT_URL/$kind?file=$(urlencode "$file")&authority=$(urlencode "$AUTHORITY")"
+  echo "sent $kind: $file"
+  echo "notes (after review): ${file%.json}.notes.json"
+}
+
+case "${1:-}" in
+  doctor)
+    python3 "$HERE/config.py" show
+    v="$(code_cli --version 2>&1 | head -1)" || true
+    if [[ "$v" == [0-9]* ]]; then echo "VS Code ${HOST:+on $HOST }reachable: $v"
+    else echo "! VS Code CLI not reachable${HOST:+ on $HOST}: ${v:-no output} (set code_cli or vscode_host)"; exit 1; fi
+    if code_cli --list-extensions 2>/dev/null | grep -qix "$CFG_EXT_ID"; then echo "extension $CFG_EXT_ID installed"
+    else echo "! extension $CFG_EXT_ID not installed: wt install, or install the .vsix from the releases"; fi
+    [[ -n "$HOST" && -z "$AUTHORITY" ]] && echo "! vscode_host is set but remote_authority is empty: VS Code on $HOST cannot open files here"
+    mkdir -p "$TOURS" && echo "tours: $TOURS ($(ls "$TOURS" | wc -l | tr -d ' ') entries)" ;;
+  install)
+    tmp="$(mktemp -d)"; cp -R "$HERE/../../vscode-extension/." "$tmp/"
+    if [[ ! -s "$tmp/media/mermaid.min.js" ]]; then      # vendored at install time, not tracked
+      (cd "$tmp" && npm pack -s mermaid@11.17.2 >/dev/null && tar -xzf mermaid-*.tgz package/dist/mermaid.min.js \
+        && mv package/dist/mermaid.min.js media/ && rm -rf package mermaid-*.tgz)
+    fi
+    (cd "$tmp" && npx -y @vscode/vsce package --skip-license -o walkthrough.vsix >/dev/null)
+    if [[ -n "$HOST" ]]; then
+      rtmp="$(ssh -o ConnectTimeout=5 -- "$HOST" 'mktemp -d')"
+      scp -q "$tmp/walkthrough.vsix" "$HOST:$rtmp/walkthrough.vsix"
+      out="$(code_cli --install-extension "$rtmp/walkthrough.vsix" --force)" || true
+      ssh -o ConnectTimeout=5 -- "$HOST" "rm -rf $(shq "$rtmp")" || true
+    else
+      out="$(code_cli --install-extension "$tmp/walkthrough.vsix" --force)" || true
+    fi
+    rm -rf "$tmp"
+    print -r -- "$out"
+    [[ "$out" == *"successfully installed"* ]] || { echo "install failed${HOST:+ (is $HOST reachable?)}" >&2; exit 1; }
+    echo "installed; reload open VS Code windows once (Cmd+Shift+P → Reload Window)" ;;
+  dir)
+    d="$TOURS/$(check_slug "${2:?name}")"; mkdir -p "$d"; echo "$d" ;;
+  base)
+    repo="${2:?repo}" ref="${3:?ref}" out="${4:?out}"; shift 4
+    base="${out:A}/base"
+    for f in "$@"; do
+      dest="${base}/$f"; dest="${dest:a}"   # lexical normalisation: base/../x stays visible
+      [[ "$dest" == "$base"/* ]] || { echo "refusing a path outside $base: $f" >&2; exit 1; }
+      mkdir -p "${dest:h}"
+      git -C "$repo" show "$ref:$f" > "$dest" 2>/dev/null || : > "$dest"   # new file → empty base
+      echo "$dest"
+    done ;;
+  worktree)
+    slug="$(check_slug "${2:?slug}")" repo="${3:?repo}" wtp="${4:?path}"; shift 4
+    git -C "$repo" worktree add "$wtp" "$@"
+    mkdir -p "$TOURS/$slug"
+    print -r -- "${wtp:A}" >> "$TOURS/$slug/.worktrees"
+    echo "worktree ${wtp:A} (removed with tour $slug by wt clean)" ;;
+  window) shift; open_window "$@" ;;
+  live)
+    sid="${CLAUDE_CODE_SESSION_ID:?not inside a Claude Code session}"
+    [[ "$sid" =~ '^[A-Za-z0-9_-]+$' ]] || { echo "unexpected session id" >&2; exit 1; }
+    mkdir -p "$TOURS/.sessions"
+    print -r -- "$(check_slug "${2:?slug}")" > "$TOURS/.sessions/$sid"
+    echo "session $sid → $2" ;;
+  plan) shift; python3 "$HERE/plan.py" "$@" ;;
+  step) shift; python3 "$HERE/tour.py" step "$@" ;;
+  set) shift; python3 "$HERE/tour.py" set "$@" ;;
+  wait-notes) shift; python3 "$HERE/tour.py" wait-notes "$@" ;;
+  go)
+    ref="${2:?slug or tour.json}"
+    [[ "$ref" == *.json ]] && file="${ref:A}" || file="$TOURS/$(check_slug "$ref")/tour.json"
+    n="$(python3 "$HERE/tour.py" go "$file" "${3:?step index or id}")"
+    code_cli --open-url "$EXT_URL/go?file=$(urlencode "$file")&step=$n&by=agent&authority=$(urlencode "$AUTHORITY")"
+    echo "went to step $n" ;;
+  clean) shift; python3 "$HERE/clean.py" "$@" ;;
+  clean-job)
+    if [[ "$(uname)" != Darwin ]]; then
+      echo "not macOS: add this line with 'crontab -e' instead:"
+      echo "0 9 * * 1 python3 $(shq "$HERE/clean.py") --yes >> $(shq "$TOURS/.clean.log") 2>&1"; exit 0
+    fi
+    plist="$HOME/Library/LaunchAgents/com.agent-walkthrough.clean.plist"
+    case "${2:-}" in
+      install)
+        mkdir -p "${plist:h}" "$TOURS"
+        python3 - "$plist" "$HERE/clean.py" "$TOURS/.clean.log" <<'PY'
+import plistlib, sys
+plist, script, log = sys.argv[1:]
+with open(plist, "wb") as f:
+    plistlib.dump({"Label": "com.agent-walkthrough.clean",
+                   "ProgramArguments": ["/usr/bin/python3", script, "--yes"],
+                   "StartCalendarInterval": {"Weekday": 1, "Hour": 9, "Minute": 0},
+                   "StandardOutPath": log, "StandardErrorPath": log}, f)
+PY
+        launchctl bootout "gui/$(id -u)" "$plist" 2>/dev/null || true
+        launchctl bootstrap "gui/$(id -u)" "$plist" && echo "installed: every Monday 09:00, log $TOURS/.clean.log" ;;
+      uninstall) launchctl bootout "gui/$(id -u)" "$plist" 2>/dev/null; rm -f "$plist"; echo "uninstalled" ;;
+      *) echo "wt clean-job install|uninstall" >&2; exit 1 ;;
+    esac ;;
+  refresh) code_cli --open-url "$EXT_URL/refresh" ;;
+  tour) open_url "${2:?tour.json}" tour ;;
+  open)
+    ref="${2:?slug or tour.json}"
+    [[ "$ref" == *.json ]] && file="$ref" || file="$TOURS/$(check_slug "$ref")/tour.json"
+    [[ -f "$file" ]] || { echo "no tour $ref; see: wt ls" >&2; exit 1; }
+    open_url "$file" tour ;;
+  ls)
+    python3 - "$TOURS" <<'PY'
+import json, os, sys, time
+d = sys.argv[1]
+rows = []
+for slug in os.listdir(d) if os.path.isdir(d) else []:
+    p = os.path.join(d, slug, "tour.json")
+    if slug.startswith(".") or not os.path.isfile(p):
+        continue
+    try:
+        t = json.load(open(p))
+    except ValueError:
+        continue
+    rows.append((os.path.getmtime(p), slug, t.get("status") or "-", len(t.get("steps", [])), t.get("title", "")))
+for m, slug, st, n, title in sorted(rows, reverse=True):
+    print(f"{time.strftime('%d/%m %H:%M', time.localtime(m))}  {slug:32} {st:12} {n:>3} steps  {title}")
+PY
+    ;;
+  show) open_url "${2:?spec.json}" show ;;
+  *) sed -n '2,25p' "$0"; exit 1 ;;
+esac

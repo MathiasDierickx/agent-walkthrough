@@ -1,0 +1,5 @@
+*.vsix
+__pycache__/
+vscode-extension/media/mermaid.min.js
+node_modules/
+.DS_Store

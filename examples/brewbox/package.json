@@ -1,0 +1,7 @@
+{
+  "name": "brewbox",
+  "private": true,
+  "description": "Synthetic demo project for Agent Walkthrough: a coffee subscription shop.",
+  "scripts": { "test": "vitest run" },
+  "devDependencies": { "typescript": "^5.6.0", "vitest": "^2.1.0" }
+}

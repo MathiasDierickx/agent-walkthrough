@@ -1,0 +1,237 @@
+{
+  "name": "walkthrough",
+  "displayName": "Agent Walkthrough",
+  "description": "Let a coding agent walk you through code in VS Code: a story of steps that split the editor into files, highlighted ranges, diffs and Mermaid diagrams. Follow it live while the agent builds, and talk back with notes and line comments.",
+  "version": "0.9.0",
+  "publisher": "agent-walkthrough",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/MathiasDierickx/agent-walkthrough"
+  },
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "extensionKind": [
+    "ui"
+  ],
+  "main": "./extension.js",
+  "activationEvents": [
+    "onUri",
+    "onStartupFinished",
+    "onView:walkthrough.story",
+    "onView:walkthrough.tours"
+  ],
+  "contributes": {
+    "viewsContainers": {
+      "panel": [
+        {
+          "id": "walkthrough",
+          "title": "Walkthrough",
+          "icon": "media/book.svg"
+        }
+      ],
+      "activitybar": [
+        {
+          "id": "walkthroughs",
+          "title": "Walkthroughs",
+          "icon": "media/book.svg"
+        }
+      ]
+    },
+    "views": {
+      "walkthrough": [
+        {
+          "type": "webview",
+          "id": "walkthrough.story",
+          "name": "Story"
+        }
+      ],
+      "walkthroughs": [
+        {
+          "id": "walkthrough.tours",
+          "name": "Tours",
+          "icon": "media/book.svg"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "walkthrough.next",
+        "title": "Walkthrough: Next Step",
+        "icon": "$(arrow-right)"
+      },
+      {
+        "command": "walkthrough.prev",
+        "title": "Walkthrough: Previous Step",
+        "icon": "$(arrow-left)"
+      },
+      {
+        "command": "walkthrough.reshow",
+        "title": "Walkthrough: Show Current Step Again"
+      },
+      {
+        "command": "walkthrough.end",
+        "title": "Walkthrough: End"
+      },
+      {
+        "command": "walkthrough.refresh",
+        "title": "Walkthrough: Refresh",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "walkthrough.openTour",
+        "title": "Walkthrough: Open",
+        "icon": "$(play)"
+      },
+      {
+        "command": "walkthrough.openInWindow",
+        "title": "Walkthrough: Open in Its Own Window",
+        "icon": "$(empty-window)"
+      },
+      {
+        "command": "walkthrough.revealTours",
+        "title": "Walkthrough: Show All Tours"
+      },
+      {
+        "command": "walkthrough.toggleFollow",
+        "title": "Walkthrough: Follow the agent (on/off)"
+      },
+      {
+        "command": "walkthrough.comment",
+        "title": "Walkthrough: Comment on selected lines"
+      },
+      {
+        "command": "walkthrough.finishReview",
+        "title": "Walkthrough: Finish review…"
+      },
+      {
+        "command": "walkthrough.confirmReview",
+        "title": "Walkthrough: Post review on GitHub"
+      },
+      {
+        "command": "walkthrough.switch",
+        "title": "Walkthrough: Switch to another tour…",
+        "icon": "$(list-selection)"
+      },
+      {
+        "command": "walkthrough.checkForUpdates",
+        "title": "Walkthrough: Check for updates"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "walkthrough.next",
+        "key": "ctrl+alt+right",
+        "when": "walkthrough.active"
+      },
+      {
+        "command": "walkthrough.prev",
+        "key": "ctrl+alt+left",
+        "when": "walkthrough.active"
+      },
+      {
+        "command": "walkthrough.comment",
+        "key": "ctrl+alt+c",
+        "when": "walkthrough.active && editorTextFocus"
+      },
+      {
+        "command": "walkthrough.switch",
+        "key": "ctrl+alt+t"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "walkthrough.switch",
+          "when": "view == walkthrough.tours",
+          "group": "navigation"
+        },
+        {
+          "command": "walkthrough.refresh",
+          "when": "view == walkthrough.tours",
+          "group": "navigation"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "walkthrough.openTour",
+          "when": "view == walkthrough.tours && viewItem =~ /^tour/",
+          "group": "inline@1"
+        },
+        {
+          "command": "walkthrough.openInWindow",
+          "when": "view == walkthrough.tours && viewItem == tour.windowed",
+          "group": "inline@2"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "walkthrough.openTour",
+          "when": "false"
+        },
+        {
+          "command": "walkthrough.openInWindow",
+          "when": "false"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "walkthrough.comment",
+          "when": "walkthrough.active",
+          "group": "walkthrough@1"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Walkthrough",
+      "properties": {
+        "walkthrough.toursDir": {
+          "type": "string",
+          "default": "",
+          "description": "Folder whose <slug>/tour.json files fill the Walkthroughs bar (on the remote host in a remote window). Empty: the folder of the last tour opened."
+        },
+        "walkthrough.authority": {
+          "type": "string",
+          "default": "",
+          "description": "Remote authority for toursDir, e.g. ssh-remote+my-server. Empty: this window's remote."
+        },
+        "walkthrough.autostart": {
+          "type": "string",
+          "default": "",
+          "description": "Tour file to start when this window opens (set in a walkthrough window's workspace file)."
+        },
+        "walkthrough.checkForUpdates": {
+          "type": "boolean",
+          "default": true,
+          "description": "Once a day, check the GitHub releases for a newer version and offer to install it."
+        },
+        "walkthrough.workspacesDir": {
+          "type": "string",
+          "default": "",
+          "description": "Folder for the generated .code-workspace files of tour windows. Empty: <toursDir>/.workspaces. `wt` writes it into the windows it opens.",
+          "scope": "machine-overridable"
+        }
+      }
+    }
+  },
+  "categories": [
+    "Visualization",
+    "Other"
+  ],
+  "keywords": [
+    "walkthrough",
+    "code review",
+    "ai agent",
+    "claude code",
+    "mermaid",
+    "code tour"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false,
+      "description": "Walkthroughs open files and write notes outside the workspace, so they run in trusted workspaces only."
+    },
+    "virtualWorkspaces": false
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "name": "walkthrough",
+  "version": "0.9.0",
+  "description": "Let Claude walk you through code in VS Code: story-driven tours of PRs and feature slices with diffs and Mermaid diagrams, live tours while it builds, and human-in-the-loop PR reviews.",
+  "author": { "name": "agent-walkthrough contributors" },
+  "homepage": "https://github.com/MathiasDierickx/agent-walkthrough",
+  "repository": "https://github.com/MathiasDierickx/agent-walkthrough",
+  "license": "MIT",
+  "keywords": ["walkthrough", "code-review", "vscode", "mermaid", "pull-request"]
+}

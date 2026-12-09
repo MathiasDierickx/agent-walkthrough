@@ -1,0 +1,14 @@
+{
+  "name": "agent-walkthrough",
+  "description": "Agent Walkthrough: code walkthroughs and human-in-the-loop PR reviews in VS Code, driven by Claude Code.",
+  "owner": {
+    "name": "agent-walkthrough contributors"
+  },
+  "plugins": [
+    {
+      "name": "walkthrough",
+      "source": "./",
+      "description": "Code walkthroughs and human-in-the-loop PR reviews in VS Code, driven by Claude Code."
+    }
+  ]
+}
