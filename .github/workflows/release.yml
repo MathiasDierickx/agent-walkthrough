@@ -27,8 +27,9 @@ jobs:
         run: |
           set -o pipefail
           node --check vscode-extension/extension.js
-          python3 -m py_compile skills/walkthrough/*.py skills/human-review/*.py
-          sudo apt-get install -y zsh >/dev/null && zsh -n skills/walkthrough/wt
+          python3 -m py_compile skills/walkthrough/*.py skills/walkthrough/wt skills/human-review/*.py
+          python3 skills/walkthrough/wt help >/dev/null
+          sh -n install.sh
           for f in .claude-plugin/plugin.json .claude-plugin/marketplace.json hooks/hooks.json vscode-extension/package.json; do
             python3 -m json.tool "$f" >/dev/null
           done

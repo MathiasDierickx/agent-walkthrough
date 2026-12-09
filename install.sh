@@ -47,7 +47,7 @@ echo "Agent Walkthrough installer"
 echo "Requirements"
 command -v curl >/dev/null 2>&1 && ok "curl" || bad "curl missing: $(hint curl)"
 if [ "$want_plugin" = 1 ]; then
-  for c in python3 git zsh; do
+  for c in python3 git; do
     if command -v "$c" >/dev/null 2>&1; then ok "$c"; else bad "$c missing: $(hint "$c")"; fi
   done
   command -v gh >/dev/null 2>&1 && ok "gh (for PR reviews)" || note "gh not found: only needed for PR reviews ($(hint gh))"
@@ -107,11 +107,11 @@ if [ "$want_plugin" = 1 ]; then
   fi
 fi
 
-if [ "$want_plugin" = 1 ] && command -v zsh >/dev/null 2>&1; then
+if [ "$want_plugin" = 1 ] && command -v python3 >/dev/null 2>&1; then
   wt="$(ls -d "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"/plugins/cache/$MARKET/walkthrough/*/skills/walkthrough/wt 2>/dev/null | sort -V | tail -1)"
   if [ -n "$wt" ]; then
     echo "Check (wt doctor)"
-    "$wt" doctor </dev/null 2>&1 | sed 's/^/  /' || problems=$((problems + 1))
+    python3 "$wt" doctor </dev/null 2>&1 | sed 's/^/  /' || problems=$((problems + 1))
   fi
 fi
 

@@ -88,7 +88,7 @@ Agent on a server, VS Code on your laptop? Run it twice: with `sh -s -- --plugin
 on the server and `sh -s -- --extension-only` on the laptop, then see
 [Agent on another machine](#agent-on-another-machine).
 
-Requirements: VS Code with its `code` command; Claude Code; `python3`, `git` and `zsh`
+Requirements: VS Code with its `code` command; Claude Code; `python3` (3.8+) and `git`
 on the agent's machine; `gh` for PR reviews; `ssh` when VS Code runs on another machine.
 
 <details><summary>Manual install</summary>

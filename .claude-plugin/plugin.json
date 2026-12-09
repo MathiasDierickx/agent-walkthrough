@@ -1,6 +1,6 @@
 {
   "name": "walkthrough",
-  "version": "0.9.1",
+  "version": "0.9.2",
   "description": "Let Claude walk you through code in VS Code: story-driven tours of PRs and feature slices with diffs and Mermaid diagrams, live tours while it builds, and human-in-the-loop PR reviews.",
   "author": {
     "name": "agent-walkthrough contributors"
