@@ -102,7 +102,7 @@ if [ "$want_plugin" = 1 ]; then
 fi
 
 if [ "$want_plugin" = 1 ] && command -v zsh >/dev/null 2>&1; then
-  wt="$(ls -d "$HOME"/.claude/plugins/cache/$MARKET/walkthrough/*/skills/walkthrough/wt 2>/dev/null | sort -V | tail -1)"
+  wt="$(ls -d "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"/plugins/cache/$MARKET/walkthrough/*/skills/walkthrough/wt 2>/dev/null | sort -V | tail -1)"
   if [ -n "$wt" ]; then
     echo "Check (wt doctor)"
     "$wt" doctor </dev/null 2>&1 | sed 's/^/  /' || problems=$((problems + 1))
