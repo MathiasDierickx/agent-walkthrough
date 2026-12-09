@@ -72,35 +72,42 @@ adds the skills that teach Claude how to write good tours, plus the `wt` helper.
 
 ## Install
 
-**1. The VS Code extension.** Download the `.vsix` from the
-[latest release](https://github.com/MathiasDierickx/agent-walkthrough/releases/latest), then either
-- in VS Code: Extensions view → **⋯** → *Install from VSIX…*, or
-- `code --install-extension walkthrough-<version>.vsix`
+One command, on the machine where you run Claude Code and VS Code:
 
-It checks the releases once a day and offers new versions itself (turn that off with
-`walkthrough.checkForUpdates`).
-
-**2. The Claude Code plugin** (skills `walkthrough` and `human-review`, the `wt` helper,
-and an optional hook that turns plans into tours):
-
-```
-/plugin marketplace add MathiasDierickx/agent-walkthrough
-/plugin install walkthrough@agent-walkthrough
+```bash
+curl -fsSL https://raw.githubusercontent.com/MathiasDierickx/agent-walkthrough/main/install.sh | sh
 ```
 
-Claude Code does not auto-update third-party plugins by default. To get new versions
-automatically, turn on auto-update in `/plugin` → Marketplaces → agent-walkthrough; otherwise
-run `/plugin marketplace update agent-walkthrough`. A release bumps the plugin version, so
-plain commits on `main` do not reach installed copies.
+It checks the requirements (and says how to install what is missing), installs the
+VS Code extension from the [latest release](https://github.com/MathiasDierickx/agent-walkthrough/releases/latest)
+after checking its sha256, installs the Claude Code plugin (skills `walkthrough` and
+`human-review`, the `wt` helper and an optional hook that turns plans into tours), and
+ends with `wt doctor`. Run it again to update.
 
-**3. Check it:** ask Claude to "run wt doctor", or run `skills/walkthrough/wt doctor`
-from a clone. It shows the settings, checks that VS Code is reachable and that the
-extension is installed.
+Agent on a server, VS Code on your laptop? Run it twice: with `sh -s -- --plugin-only`
+on the server and `sh -s -- --extension-only` on the laptop, then see
+[Agent on another machine](#agent-on-another-machine).
 
-Requirements: VS Code 1.90+ with its `code` command; on the agent's machine `python3`,
-`git` and `zsh` (at `/bin/zsh`, standard on macOS; `apt install zsh` on Debian/Ubuntu);
-`gh` for PR reviews; `ssh` when VS Code runs on another machine; Node.js only to build
-the extension yourself with `wt install`.
+Requirements: VS Code with its `code` command; Claude Code; `python3`, `git` and `zsh`
+on the agent's machine; `gh` for PR reviews; `ssh` when VS Code runs on another machine.
+
+<details><summary>Manual install</summary>
+
+- Extension: download the `.vsix` from the latest release, then Extensions view → **⋯** →
+  *Install from VSIX…*, or `code --install-extension walkthrough-<version>.vsix`.
+- Plugin, inside Claude Code:
+  ```
+  /plugin marketplace add MathiasDierickx/agent-walkthrough
+  /plugin install walkthrough@agent-walkthrough
+  ```
+- Build the extension from a clone instead (needs Node.js): `skills/walkthrough/wt install`.
+
+</details>
+
+**Updates.** The extension checks the releases once a day and offers a new version itself
+(turn that off with `walkthrough.checkForUpdates`). Claude Code does not auto-update
+third-party plugins by default: turn it on in `/plugin` → Marketplaces → agent-walkthrough,
+or run the installer again.
 
 ## Use it
 

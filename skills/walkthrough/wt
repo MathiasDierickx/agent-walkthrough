@@ -1,4 +1,4 @@
-#!/bin/zsh
+#!/usr/bin/env zsh
 # Walkthrough helper: drives VS Code for an agent. VS Code runs on this machine, or
 # on another one (vscode_host) that opens this machine's files over Remote-SSH.
 # Settings: ~/.config/walkthrough/config.json (see config.py, or `wt doctor`).
