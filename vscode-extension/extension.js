@@ -332,8 +332,9 @@ async function startTour(tour, tourUri, step) {
 // One write at a time: two concurrent read-append-writes would drop a line.
 let logQueue = Promise.resolve();
 function log(msg) {
-  if (!state.tourUri) return logQueue;
-  const uri = state.tourUri.with({ path: path.posix.join(path.posix.dirname(path.posix.dirname(state.tourUri.path)), '.ext.log') });
+  const dir = state.tourUri ? state.tourUri.with({ path: path.posix.dirname(path.posix.dirname(state.tourUri.path)) }) : toursDirUri();
+  if (!dir) return logQueue;
+  const uri = dir.with({ path: path.posix.join(dir.path, '.ext.log') });
   const line = `${new Date().toISOString()} ${msg}\n`;
   logQueue = logQueue.then(async () => {
     let old = '';
@@ -538,7 +539,10 @@ function toursDirUri() {
     return toUri(authority || undefined, dir);
   }
   const learned = state.context.globalState.get('toursDir');
-  return learned ? vscode.Uri.from(learned) : null;
+  if (learned) return vscode.Uri.from(learned);
+  // a local window before any tour was opened: the default folder `wt` uses
+  if (!vscode.workspace.workspaceFolders?.[0]?.uri.authority) return vscode.Uri.file(path.join(require('os').homedir(), '.cache', 'walkthrough'));
+  return null;
 }
 
 const STATUS_ICON = { ready: 'eye', review: 'eye', 'in-progress': 'sync', wip: 'sync', done: 'pass', merged: 'git-merge' };
@@ -625,7 +629,7 @@ async function openTour(uriLike, step) {
   const uri = uriLike instanceof vscode.Uri ? uriLike : uriLike?.data?.uri;
   if (!uri) return;
   const tour = await readTour(uri);
-  const own = vscode.workspace.getConfiguration('walkthrough').get('autostart');
+  const own = ownTour();
   if (own !== uri.path && workspaceFor(tour, uri)) return openTourWindow(uri, tour, step);
   await startTour(tour, uri, step);
 }
@@ -722,7 +726,7 @@ async function openTourWindow(uri, tour, step) {
 async function switchTour() {
   const all = await tours.loadTours();
   if (!all.length) return vscode.window.showInformationMessage('No walkthroughs yet.');
-  const own = vscode.workspace.getConfiguration('walkthrough').get('autostart');
+  const own = ownTour();
   const pick = await vscode.window.showQuickPick(all.map((t) => ({
     label: `${t.uri.path === own ? '$(play-circle) ' : ''}${t.tour.title ?? path.posix.basename(t.dir.path)}`,
     description: [t.tour.status, `${t.tour.steps.length} steps`, new Date(Date.parse(t.tour.updatedAt ?? '') || t.mtime).toLocaleString().slice(0, 17)].filter(Boolean).join(' · '),
@@ -733,10 +737,15 @@ async function switchTour() {
 }
 
 async function autostart() {
-  const file = vscode.workspace.getConfiguration('walkthrough').get('autostart');
+  const file = ownTour();
   if (!file) return;
   const authority = vscode.workspace.workspaceFile?.authority || vscode.workspace.workspaceFolders?.[0]?.uri.authority;
-  try { await openTour(toUri(authority || undefined, file)); } catch (err) {
+  try {
+    // an untrusted (Restricted Mode) window plays its tour only from an approved tours folder
+    if (!vscode.workspace.isTrusted) await approveTourFile(authority || undefined, file, { prompt: false });
+    await openTour(toUri(authority || undefined, file));
+  } catch (err) {
+    log(`autostart ${file}: ${err.message}`);
     vscode.window.showWarningMessage(`Walkthrough autostart: ${err.message}`);
   }
 }
@@ -943,16 +952,28 @@ class StoryProvider {
 // A tour file is <toursDir>/<slug>/tour.json (or another .json in that slug folder).
 function dirKey(authority, dir) { return `${authority || ''}|${dir}`; }
 
-async function approveTourFile(authority, file) {
+// The window's own tour (the workspace file `wt` wrote). Read straight from the workspace
+// file so it is known in Restricted Mode too; it is only trusted after approveTourFile.
+function ownTour() {
+  const i = vscode.workspace.getConfiguration('walkthrough').inspect('autostart');
+  return i?.workspaceValue ?? i?.workspaceFolderValue ?? i?.globalValue;
+}
+
+// The default tours folder, ~/.cache/walkthrough, is where only your own tools write.
+const DEFAULT_TOURS = /^(\/Users\/[^/]+|\/home\/[^/]+|\/root)\/\.cache\/walkthrough$/;
+
+async function approveTourFile(authority, file, { prompt = true } = {}) {
   const norm = path.posix.normalize(file);
   if (!file.startsWith('/') || norm !== file || !file.endsWith('.json')) throw new Error(`not an absolute, normalised .json path: ${file}`);
   const dir = path.posix.dirname(path.posix.dirname(file));
-  const cfg = vscode.workspace.getConfiguration('walkthrough');
+  const cfg = vscode.workspace.getConfiguration('walkthrough');   // in Restricted Mode: user settings only
   const configured = cfg.get('toursDir');
   const here = cfg.get('authority') || vscode.workspace.workspaceFolders?.[0]?.uri.authority || '';   // where this window's files are
+  if (DEFAULT_TOURS.test(dir)) return;
   if (configured && path.posix.normalize(configured) === dir && (authority || '') === here) return;
   const approved = state.context.globalState.get('approvedTourDirs', []);
   if (approved.includes(dirKey(authority, dir))) return;
+  if (!prompt) throw new Error(`tours from ${dir} are not allowed yet: open one with \`wt open\` and allow the folder`);
   const ok = await vscode.window.showWarningMessage(
     `Open walkthroughs from ${dir}${authority ? ` on ${authority}` : ''}?`,
     { modal: true, detail: `A link asked VS Code to open ${file}. Allow this only if an agent of yours writes its tours there; you are asked once per folder.` },
@@ -1017,7 +1038,7 @@ function activate(context) {
           json.authority = params.get('authority') || undefined;   // where the files are is decided by the link you approved, not by the tour
           // a tour with its own window plays only there (VS Code may hand the URL to
           // whichever window was last active); other tours play in any window without one
-          const own = vscode.workspace.getConfiguration('walkthrough').get('autostart');
+          const own = ownTour();
           const elsewhere = fileUri && !(own && own === fileUri.path) && (own || json.window);
           if (uri.path === '/go') {   // `wt go`: this tour, this step
             if (elsewhere) return log(`ignored /go for ${fileUri.path}: this window is ${own || 'not its window'}`);
@@ -1033,6 +1054,7 @@ function activate(context) {
           }
           else throw new Error(`unknown path ${uri.path}`);
         } catch (err) {
+          log(`link ${uri.path}: ${err.message}`);
           vscode.window.showErrorMessage(`Walkthrough: ${err.message}`);
         }
       },

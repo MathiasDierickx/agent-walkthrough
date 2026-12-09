@@ -165,8 +165,9 @@ shows. Notes are archived first. `wt clean-job install` runs it weekly
 - Tours come from your own agent, but a `vscode://` link can come from any web page. The
   extension therefore only opens tours from your configured `walkthrough.toursDir`, or from a
   folder you allow once when a link first points there.
-- It runs only in trusted workspaces, and the story panel ignores buttons and remote images
-  inside a tour's text.
+- Tours from the default folder, `~/.cache/walkthrough`, play right away, also in a window
+  VS Code does not trust yet; such a window ignores the workspace's walkthrough folder
+  settings. The story panel ignores buttons and remote images inside a tour's text.
 - A human review is posted only after you confirm the exact draft in VS Code, for the
   exact pull request and commit you reviewed.
 - Updates are installed only after you click *Install*, and only when the download

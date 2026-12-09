@@ -1,6 +1,6 @@
 ---
 name: walkthrough
-description: Take the user through code in VS Code (args: slug=…, color=…, then a focus such as a PR, branch, flow or question) — a stepped, story-driven tour of a PR, branch or feature slice with split editors, diffs, highlighted ranges and Mermaid sequence diagrams of the call flow; or a live tour they watch while you build, with a named, coloured VS Code window per slice. Use for "/walkthrough", "walk me through this PR/slice", "show it in VS Code", "I want to watch along", "open a window for this slice", "reopen the walkthrough", "I closed the window", or when a review on GitHub would be unhandy.
+description: Walk the user through code in VS Code instead of explaining it in chat — a stepped, story-driven tour of a commit, branch, PR, diff, feature or flow, with split editors, diffs, highlighted lines and Mermaid sequence diagrams; or a live tour they watch while you build, in a named, coloured window per worktree. Use whenever the user asks to be walked through, shown or explained code or code changes — "walk me through the last commit", "what changed on this branch", "explain this PR", "show me how X works", "take me through the flow", "/walkthrough", "I want to watch along", "reopen the walkthrough", "I closed the window" — unless they ask for an answer in chat. Args: slug=…, color=…, then the focus.
 ---
 
 # Walkthrough in VS Code

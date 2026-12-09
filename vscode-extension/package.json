@@ -2,7 +2,7 @@
   "name": "walkthrough",
   "displayName": "Agent Walkthrough",
   "description": "Let a coding agent walk you through code in VS Code: a story of steps that split the editor into files, highlighted ranges, diffs and Mermaid diagrams. Follow it live while the agent builds, and talk back with notes and line comments.",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "publisher": "agent-walkthrough",
   "license": "MIT",
   "repository": {
@@ -229,8 +229,13 @@
   ],
   "capabilities": {
     "untrustedWorkspaces": {
-      "supported": false,
-      "description": "Walkthroughs open files and write notes outside the workspace, so they run in trusted workspaces only."
+      "supported": "limited",
+      "description": "In Restricted Mode a window only plays tours from an approved tours folder, and ignores the workspace's walkthrough folder settings.",
+      "restrictedConfigurations": [
+        "walkthrough.toursDir",
+        "walkthrough.workspacesDir",
+        "walkthrough.authority"
+      ]
     },
     "virtualWorkspaces": false
   }
