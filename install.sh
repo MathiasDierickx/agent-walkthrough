@@ -92,11 +92,17 @@ if [ "$want_plugin" = 1 ]; then
     else
       claude plugin marketplace add "$REPO" </dev/null >/dev/null 2>&1 || bad "could not add the marketplace $REPO"
     fi
-    if claude plugin install "$PLUGIN" </dev/null >/dev/null 2>&1 || claude plugin update "$PLUGIN" </dev/null >/dev/null 2>&1; then
-      ok "plugin $PLUGIN installed (skills walkthrough and human-review)"
+    if claude plugin list </dev/null 2>/dev/null | grep -q "$PLUGIN"; then
+      action=update done=updated
+    else
+      action=install done=installed
+    fi
+    if claude plugin "$action" "$PLUGIN" </dev/null >/dev/null 2>&1; then
+      ver="$(claude plugin list </dev/null 2>/dev/null | grep -A1 "$PLUGIN" | sed -n 's/.*Version: *//p' | head -1)"
+      ok "plugin $PLUGIN ${ver:+$ver }$done (skills walkthrough and human-review)"
       note "updates: turn on auto-update in /plugin → Marketplaces → $MARKET"
     else
-      bad "could not install the plugin $PLUGIN"
+      bad "could not $action the plugin $PLUGIN"
     fi
   fi
 fi
